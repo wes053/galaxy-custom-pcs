@@ -256,3 +256,9 @@ dialog h2 { font-size: 30px; }
 .rail { --l: 0px; --r: 0px; mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
 .rail.more-l { --l: min(90px, 7vw); }
 .rail.more-r { --r: min(90px, 7vw); }
+
+/* Chosen part under a finished step */
+.track small { min-height: 18px; font-size: 12.5px; line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quiet-btn { min-height: 40px; margin-bottom: -10px; border: 0; background: none; color: #c6ccd9; font-size: 14.5px; text-decoration: underline; text-underline-offset: 4px; }
+.quiet-btn:hover, .quiet-btn[data-sure] { color: var(--glow); }
+.pill[data-sure] { border-color: var(--glow); color: var(--glow); }

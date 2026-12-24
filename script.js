@@ -239,16 +239,16 @@ function drawPC(s) {
 
 /* ---------- Steps: the order people build in. Parts must have the same key in the catalogue ---------- */
 const STEPS = [
-  { key: 'case', name: 'Case', title: 'Pick a case', tip: 'This sets what fits. Everything you see next is checked against it.' },
-  { key: 'gpu', name: 'Graphics', title: 'Choose a graphics card', tip: 'The part that matters most for games.' },
-  { key: 'cpu', name: 'Processor', title: 'Choose a processor', tip: 'We match the motherboard to it.' },
-  { key: 'board', name: 'Motherboard', title: 'Choose a motherboard', tip: 'These all fit your case and processor.' },
-  { key: 'cooler', name: 'Cooling', title: 'Choose the cooling', tip: 'Air is simple. Liquid is quieter under load.' },
-  { key: 'ram', name: 'Memory', title: 'Choose the memory', tip: '32 GB is plenty for games. Go higher for video and 3D.' },
-  { key: 'ssd', name: 'Storage', title: 'Choose the storage', tip: 'Big games now take 100 GB or more each.' },
-  { key: 'psu', name: 'Power', title: 'Choose a power supply', tip: 'Anything too weak for your build is switched off.' },
-  { key: 'light', name: 'Lighting', title: 'Pick your light', tip: 'It lights the PC, and this page with it.' },
-  { key: 'os', name: 'Windows', title: 'Add Windows', tip: 'Installed and updated, or leave the drive empty.' },
+  { key: 'case', name: 'Case', noun: 'case', title: 'Pick a case', tip: 'This sets what fits. Everything you see next is checked against it.' },
+  { key: 'gpu', name: 'Graphics', noun: 'card', title: 'Choose a graphics card', tip: 'The part that matters most for games.' },
+  { key: 'cpu', name: 'Processor', noun: 'processor', title: 'Choose a processor', tip: 'We match the motherboard to it.' },
+  { key: 'board', name: 'Motherboard', noun: 'motherboard', title: 'Choose a motherboard', tip: 'These all fit your case and processor.' },
+  { key: 'cooler', name: 'Cooling', noun: 'cooler', title: 'Choose the cooling', tip: 'Air is simple. Liquid is quieter under load.' },
+  { key: 'ram', name: 'Memory', noun: 'memory', title: 'Choose the memory', tip: '32 GB is plenty for games. Go higher for video and 3D.' },
+  { key: 'ssd', name: 'Storage', noun: 'drive', title: 'Choose the storage', tip: 'Big games now take 100 GB or more each.' },
+  { key: 'psu', name: 'Power', noun: 'power supply', title: 'Choose a power supply', tip: 'Anything too weak for your build is switched off.' },
+  { key: 'light', name: 'Lighting', noun: 'lighting', title: 'Pick your light', tip: 'It lights the PC, and this page with it.' },
+  { key: 'os', name: 'Windows', noun: 'choice', title: 'Add Windows', tip: 'Installed and updated, or leave the drive empty.' },
   { key: 'done', name: 'Your build', title: 'That’s your PC', tip: 'Choose any part to change it.' }
 ];
 const stepOf = key => STEPS.findIndex(s => s.key === key);
@@ -258,7 +258,7 @@ let state = load('kw-build', null);
 if (!valid(state)) state = { ...START };
 resolve(state);
 let step = 0;
-const done = new Set(); // steps where the visitor picked an option on this visit
+const done = new Set(); // steps the visitor chose or kept on this visit
 let cart = load('kw-cart', []);
 cart = Array.isArray(cart) ? cart.filter(valid) : [];
 let viewer = null, stills = null; // 3D view and part pictures, once loaded; without WebGL the drawing stays
@@ -269,7 +269,7 @@ const HIDDEN = { cpu: 'The cooler is hidden so you can see the processor.', boar
 
 /* ---------- Drawing the page ---------- */
 $('track').style.setProperty('--n', STEPS.length);
-$('track').innerHTML = STEPS.map((s, i) => `<li style="--i:${i}"><button type="button" data-step="${i}"><b>${s.name}</b></button></li>`).join('');
+$('track').innerHTML = STEPS.map((s, i) => `<li style="--i:${i}"><button type="button" data-step="${i}"><b>${s.name}</b><small></small></button></li>`).join('');
 $('finish').innerHTML = PARTS.find(p => p.key === 'finish').items.map(o =>
   `<label class="pill" style="--c:${o.color}"><input type="radio" name="finish" value="${o.id}"><i></i>${o.name}</label>`).join('');
 $('trio').innerHTML = BUILDS.map((b, i) => `<article style="--c:${get(b.set, 'light').color}"><div class="shot">${drawPC(b.set)}</div><h3>${b.name}</h3><p>${b.text}</p>
@@ -277,11 +277,20 @@ $('trio').innerHTML = BUILDS.map((b, i) => `<article style="--c:${get(b.set, 'li
   <div class="row"><b>${euro(price(b.set))}</b><button class="btn" type="button" data-build="${i}">Open ${b.name}</button></div></article>`).join('');
 
 function drawTrack() {
-  if (STEPS.slice(0, -1).every(s => done.has(s.key))) done.add('done');
+  const s = STEPS[step], last = s.key === 'done';
+  done.delete('done');
+  if (STEPS.slice(0, -1).every(x => done.has(x.key))) done.add('done');
   document.querySelectorAll('#track li').forEach((li, i) => {
-    li.className = done.has(STEPS[i].key) ? 'done' : '';
+    const key = STEPS[i].key, ok = done.has(key);
+    li.className = ok ? 'done' : '';
     li.firstChild.toggleAttribute('aria-current', i === step);
+    li.querySelector('small').textContent = !ok ? '' : key === 'done' ? 'Ready to order' : get(state, key).name;
   });
+  /* The main button says what it does: keep the suggested part, or move on */
+  const after = STEPS[step + 1]?.name.toLowerCase().replace('windows', 'Windows').replace('your build', 'overview');
+  $('next').textContent = last ? 'Add to cart' : done.has(s.key) ? `Next: ${after}` : `Keep this ${s.noun}`;
+  $('reset').textContent = last ? 'Start over' : `Reset ${s.noun}`;
+  $('reset').hidden = !last && !done.has(s.key) && state[s.key] === START[s.key];
 }
 
 /* Draw the options of the current step; update() then fills in prices and what fits */
@@ -291,7 +300,6 @@ function drawStep() {
   $('step-tip').textContent = s.tip;
   $('finish').hidden = s.key !== 'case';
   $('back').disabled = step === 0;
-  $('next').textContent = s.key === 'done' ? 'Add to cart' : `Next: ${STEPS[step + 1].name.replace('Your build', 'overview').toLowerCase().replace('windows', 'Windows')}`;
   const pictured = !['light', 'os'].includes(s.key);
   $('rail').classList.toggle('list', !p);
   $('rail').innerHTML = !p ? '<div class="sheet" id="sheet"></div>' : p.items.map(o => `<label class="opt ${pictured || o.color ? '' : 'plain'}" id="row-${o.id}">
@@ -323,7 +331,7 @@ function update(note = '') {
     pictures();
   } else {
     $('sheet').innerHTML = STEPS.slice(0, -1).map((s, i) => { const o = get(state, s.key);
-      return `<button type="button" data-step="${i}"><span>${s.name}</span><b>${o.name}${s.key === 'case' ? ', ' + get(state, 'finish').name.toLowerCase() : ''}</b><em>${o.price ? euro(o.price) : 'Included'}</em></button>`; }).join('')
+      return `<button type="button" data-step="${i}"><span>${s.name}${done.has(s.key) ? '' : ' (our suggestion)'}</span><b>${o.name}${s.key === 'case' ? ', ' + get(state, 'finish').name.toLowerCase() : ''}</b><em>${o.price ? euro(o.price) : 'Included'}</em></button>`; }).join('')
       + `<button type="button" disabled style="cursor:default"><span>Assembly and testing</span><b>By hand, 24-hour test</b><em>${euro(ASSEMBLY)}</em></button>`;
   }
   $('finish').querySelectorAll('input').forEach(i => { i.checked = i.value === state.finish; });
@@ -381,11 +389,37 @@ function nudges() {
   r.classList.toggle('more-r', !$('rail-next').hidden);
 }
 
-function change(next, note) {
-  done.add(STEPS[step].key);
-  drawTrack();
+/* Apply a new build. Steps whose part had to change along are open again, so the visitor checks them */
+function apply(next, note) {
+  const before = { ...next };
   state = next;
-  update([note, resolve(state)].filter(Boolean).join(' '));
+  const swaps = resolve(state);
+  for (const s of STEPS) if (before[s.key] !== state[s.key]) done.delete(s.key);
+  drawTrack();
+  update([note, swaps].filter(Boolean).join(' '));
+}
+function change(next) {
+  done.add(STEPS[step].key);
+  apply(next);
+}
+function resetPart() {
+  const s = STEPS[step], next = { ...state, [s.key]: START[s.key] };
+  if (s.key === 'case') next.finish = START.finish;
+  done.delete(s.key);
+  apply(next, `Back to our suggested ${s.noun}.`);
+  if (PARTS_INSIDE.includes(s.key)) viewer?.look(s.key);
+}
+/* Start over asks once more on the button itself */
+function startOver(button) {
+  if (!button.dataset.sure) {
+    button.dataset.sure = 1;
+    button.textContent = 'Clear my build?';
+    setTimeout(() => { delete button.dataset.sure; if (button.id === 'restart') button.textContent = 'Start over'; else drawTrack(); }, 3500);
+    return;
+  }
+  done.clear();
+  state = { ...START };
+  go(0, { focus: false, note: 'Fresh start. Pick a case first.' });
 }
 
 function updateCart() {
@@ -415,7 +449,13 @@ for (const id of ['track', 'rail']) $(id).addEventListener('click', e => { const
 $('rail-prev').addEventListener('click', () => $('rail').scrollBy({ left: -$('rail').clientWidth * .8, behavior: 'smooth' }));
 $('rail-next').addEventListener('click', () => $('rail').scrollBy({ left: $('rail').clientWidth * .8, behavior: 'smooth' }));
 $('back').addEventListener('click', () => go(step - 1));
-$('next').addEventListener('click', () => STEPS[step].key === 'done' ? addToCart() : go(step + 1));
+$('next').addEventListener('click', () => {
+  if (STEPS[step].key === 'done') return addToCart();
+  done.add(STEPS[step].key);
+  go(step + 1);
+});
+$('reset').addEventListener('click', e => STEPS[step].key === 'done' ? startOver(e.currentTarget) : resetPart());
+$('restart').addEventListener('click', e => startOver(e.currentTarget));
 $('trio').addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b) openBuild(BUILDS[b.dataset.build].set, `${BUILDS[b.dataset.build].name} is on the stage. Change anything you like.`); });
 $('add').addEventListener('click', addToCart);
 $('dock-add').addEventListener('click', addToCart);
