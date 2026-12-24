@@ -702,10 +702,10 @@ export async function createViewer(host, { onPick, still } = {}) {
     M.fanFrame.color.set(white ? '#c9cecb' : '#15181a'); M.cable.color.set(white ? '#c4c9c6' : '#111315');
     M.fanBlade.color.copy(M.fanFrame.color); M.wood.color.set(white ? '#bf9a6c' : '#54341f');
     M.rgb.color.set(on ? light.color : '#6f777a'); if (on) M.rgb.color.multiplyScalar(.12);
-    M.rgb.emissive.copy(c); M.rgb.emissiveIntensity = on ? 1.05 : 0;
+    M.rgb.emissive.copy(c); M.rgb.emissiveIntensity = on ? 1.5 : 0;
     M.blade.color.set(white ? '#c3c8c6' : on ? '#4a5053' : '#3a4043');
-    M.blade.emissive.copy(c); M.blade.emissiveIntensity = on ? .34 : 0;
-    const spots = [[l.L * .42, l.top - 20, l.W - 45, 5], [l.L - 75, l.H * .55, l.W * .6, 5]];
+    M.blade.emissive.copy(c); M.blade.emissiveIntensity = on ? .5 : 0;
+    const spots = [[l.L * .42, l.top - 20, l.W - 45, 7.5], [l.L - 75, l.H * .55, l.W * .6, 7.5]];
     rim.color.copy(c).lerp(new THREE.Color('#ffffff'), .35); rim.intensity = 1.9;
     glow.forEach((g, i) => { const [x, y, z, power] = spots[i]; g.color.copy(c); g.intensity = on ? power * inside : 0; g.distance = 9; g.position.set(x, y, z).multiplyScalar(MM); });
   }
