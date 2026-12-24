@@ -260,7 +260,6 @@ resolve(state);
 let step = Math.min(load('kw-step', 0) || 0, STEPS.length - 1), furthest = Math.max(step, load('kw-far', 0) || 0);
 let cart = load('kw-cart', []);
 cart = Array.isArray(cart) ? cart.filter(valid) : [];
-const past = []; // earlier builds, for Undo
 let viewer = null, stills = null; // 3D view and part pictures, once loaded; without WebGL the drawing stays
 const chosenParts = (s = state) => Object.fromEntries(PARTS.map(p => [p.key, get(s, p.key)]));
 const PARTS_INSIDE = ['gpu', 'cpu', 'board', 'cooler', 'ram', 'ssd', 'psu']; // steps where the camera moves in close
@@ -325,7 +324,6 @@ function update(note = '') {
   $('power-text').textContent = `${peak(state)} of ${watts} W`;
   $('power-bar').style.width = Math.min(100, peak(state) / watts * 100) + '%';
   $('total').textContent = $('dock-total').textContent = euro(price(state));
-  $('undo').disabled = !past.length;
   $('notice').textContent = note;
   clearTimeout(noticeTimer);
   if (note) noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 7000);
@@ -377,8 +375,6 @@ function nudges() {
 }
 
 function change(next, note) {
-  past.push({ ...state });
-  if (past.length > 50) past.shift();
   state = next;
   update([note, resolve(state)].filter(Boolean).join(' '));
 }
@@ -396,7 +392,7 @@ function updateCart() {
 }
 
 /* ---------- Events ---------- */
-const openBuild = (set, note) => { past.push({ ...state }); state = { ...set }; resolve(state); go(STEPS.length - 1, { focus: false, note }); scrollTo({ top: 0 }); };
+const openBuild = (set, note) => { state = { ...set }; resolve(state); go(STEPS.length - 1, { focus: false, note }); scrollTo({ top: 0 }); };
 const addToCart = () => { cart.push({ ...state }); updateCart(); $('cart').showModal(); };
 
 $('rail').addEventListener('change', e => change({ ...state, [e.target.name]: e.target.value }));
@@ -409,7 +405,6 @@ $('rail-prev').addEventListener('click', () => $('rail').scrollBy({ left: -$('ra
 $('rail-next').addEventListener('click', () => $('rail').scrollBy({ left: $('rail').clientWidth * .8, behavior: 'smooth' }));
 $('back').addEventListener('click', () => go(step - 1));
 $('next').addEventListener('click', () => STEPS[step].key === 'done' ? addToCart() : go(step + 1));
-$('undo').addEventListener('click', () => { if (past.length) { state = past.pop(); update('Last change undone.'); } });
 $('trio').addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b) openBuild(BUILDS[b.dataset.build].set, `${BUILDS[b.dataset.build].name} is on the stage. Change anything you like.`); });
 $('add').addEventListener('click', addToCart);
 $('dock-add').addEventListener('click', addToCart);
