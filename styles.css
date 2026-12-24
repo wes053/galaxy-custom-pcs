@@ -18,7 +18,8 @@
 }
 
 * { box-sizing: border-box; min-width: 0; }
-html { scroll-behavior: smooth; scroll-padding-top: var(--nav); background: var(--night); }
+html { scroll-behavior: smooth; scroll-padding-top: var(--nav); background: var(--night); scrollbar-width: none; } /* no visible scrollbar; wheel, touch and keys still scroll */
+html::-webkit-scrollbar { display: none; }
 body { margin: 0; color: var(--text); font: 16px/1.5 Archivo, "Helvetica Neue", Arial, sans-serif; overflow-x: clip; -webkit-font-smoothing: antialiased; }
 h1, h2 { margin: 0; font-weight: 750; font-stretch: 112%; letter-spacing: -.04em; line-height: 1; text-wrap: balance; }
 h1 { font-size: clamp(38px, 4.4vw, 68px); }
