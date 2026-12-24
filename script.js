@@ -344,7 +344,7 @@ function update(note = '') {
   clearTimeout(noticeTimer);
   if (note) noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 7000);
   save('kw-build', state);
-  nudges();
+  place();
 }
 
 /* A 3D picture for every option, made one at a time so the page stays smooth */
@@ -378,15 +378,31 @@ function go(i, { focus = true, note = '' } = {}) {
   viewer?.look(STEPS[step].key);
   centre($('rail'), $('rail').querySelector('input:checked')?.closest('.opt'));
   centre($('track'), $('track').children[step]);
-  nudges();
+  place();
   if (focus) $('step-title').focus({ preventScroll: true });
 }
-function nudges() {
-  const r = $('rail');
-  $('rail-prev').hidden = r.scrollLeft < 8;
-  $('rail-next').hidden = r.scrollLeft + r.clientWidth > r.scrollWidth - 8;
-  r.classList.toggle('more-l', !$('rail-prev').hidden);
-  r.classList.toggle('more-r', !$('rail-next').hidden);
+/* Position bar under the options, only when they do not all fit */
+function place() {
+  const r = $('rail'), room = r.scrollWidth - r.clientWidth, thumb = $('pos').firstElementChild;
+  $('pos').hidden = room < 8;
+  r.classList.toggle('loose', room >= 8);
+  r.classList.toggle('more-l', r.scrollLeft > 8);
+  r.classList.toggle('more-r', r.scrollLeft < room - 8);
+  thumb.style.width = r.clientWidth / r.scrollWidth * 100 + '%';
+  thumb.style.left = r.scrollLeft / r.scrollWidth * 100 + '%';
+}
+/* Drag a row sideways with the mouse; touch already scrolls by itself */
+function draggable(row) {
+  let from = null, moved = false;
+  row.addEventListener('pointerdown', e => { moved = false; if (e.pointerType === 'mouse' && e.button === 0 && row.scrollWidth > row.clientWidth) from = { x: e.clientX, left: row.scrollLeft }; });
+  addEventListener('pointermove', e => {
+    if (!from) return;
+    if (!moved && Math.abs(e.clientX - from.x) > 5) { moved = true; row.classList.add('dragging'); }
+    if (moved) row.scrollLeft = from.left + from.x - e.clientX;
+  });
+  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { from = null; row.classList.remove('dragging'); });
+  row.addEventListener('click', e => { if (moved && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true); // a drag is not a choice
+  row.addEventListener('dragstart', e => e.preventDefault());
 }
 
 /* Apply a new build. Steps whose part had to change along are open again, so the visitor checks them */
@@ -442,12 +458,17 @@ $('rail').addEventListener('change', e => change({ ...state, [e.target.name]: e.
 /* Clicking the option that is already selected counts as picking it too */
 $('rail').addEventListener('click', e => { if (e.target.matches('input')) { done.add(STEPS[step].key); drawTrack(); } });
 $('rail').addEventListener('submit', e => e.preventDefault());
-$('rail').addEventListener('scroll', nudges, { passive: true });
-addEventListener('resize', nudges);
+$('rail').addEventListener('scroll', place, { passive: true });
+addEventListener('resize', place);
 $('finish').addEventListener('change', e => change({ ...state, finish: e.target.value }));
 for (const id of ['track', 'rail']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) go(+b.dataset.step); });
-$('rail-prev').addEventListener('click', () => $('rail').scrollBy({ left: -$('rail').clientWidth * .8, behavior: 'smooth' }));
-$('rail-next').addEventListener('click', () => $('rail').scrollBy({ left: $('rail').clientWidth * .8, behavior: 'smooth' }));
+draggable($('rail'));
+draggable($('track'));
+/* Click or drag the position bar */
+const jump = e => { const b = $('pos').getBoundingClientRect(), r = $('rail'); r.scrollLeft = (e.clientX - b.left) / b.width * r.scrollWidth - r.clientWidth / 2; };
+$('pos').addEventListener('pointerdown', e => { $('pos').setPointerCapture(e.pointerId); $('rail').classList.add('dragging'); jump(e); });
+$('pos').addEventListener('pointermove', e => { if ($('pos').hasPointerCapture(e.pointerId)) jump(e); });
+$('pos').addEventListener('lostpointercapture', () => $('rail').classList.remove('dragging'));
 $('back').addEventListener('click', () => go(step - 1));
 $('next').addEventListener('click', () => {
   if (STEPS[step].key === 'done') return addToCart();

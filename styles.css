@@ -133,10 +133,13 @@ img, svg { display: block; }
 .rail { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 10px; margin: 0; padding: 3px; scrollbar-width: none; }
 .rail.list { display: block; }
 .rail::-webkit-scrollbar { display: none; }
-.nudge { position: absolute; z-index: 2; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: #191d29f2; }
-.nudge:hover { border-color: var(--muted); }
-.nudge svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-#rail-prev { left: -14px; } #rail-next { right: -14px; }
+.rail.loose { cursor: grab; }
+.rail.dragging, .rail.dragging .opt { cursor: grabbing; scroll-snap-type: none !important; user-select: none; }
+.pos { position: relative; height: 28px; margin-top: 4px; cursor: pointer; touch-action: none; }
+.pos::before, .pos i { content: ""; position: absolute; top: 11px; height: 6px; border-radius: 3px; }
+.pos::before { inset-inline: 0; background: var(--raised); }
+.pos i { background: var(--fill); }
+.pos:hover::before, .pos:hover i { top: 10px; height: 8px; border-radius: 4px; }
 
 .opt { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px 12px; align-content: center; min-height: 112px; padding: 10px 12px 10px 10px; border-radius: 18px; background: var(--raised); border: 2px solid transparent; scroll-snap-align: start; cursor: pointer; }
 .opt:hover { background: #202534; }
@@ -238,7 +241,6 @@ dialog h2 { font-size: 30px; }
   .step-head > div:first-child { flex-basis: 100%; }
   .finish { flex-basis: 100%; }
   .step-nav { flex: 1; } .step-nav .btn { flex: 1; padding-inline: 12px; white-space: normal; line-height: 1.15; }
-  .nudge { display: none; }
   .trio, .split { grid-template-columns: minmax(0, 1fr); }
   .days { grid-template-columns: minmax(0, 1fr); gap: 26px; }
   .days li { grid-column: 1; }
