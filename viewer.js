@@ -550,6 +550,69 @@ function studio(renderer) {
   return tex;
 }
 
+/* ---------- Night sky around the PC: stars, a faint Milky Way and a planet to stand on ---------- */
+function galaxy(scene) {
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const bell = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  const sky = new THREE.Group(), tilt = new THREE.Euler(.5, 0, .62);
+  /* Milky Way: soft clouds along the equator of a tilted sphere */
+  const map = canvasTexture(2048, 1024, (g, w, h) => {
+    g.fillStyle = '#020308'; g.fillRect(0, 0, w, h);
+    const puff = (x, y, r, color, alpha) => {
+      for (const o of [-w, 0, w]) { const p = g.createRadialGradient(x + o, y, 0, x + o, y, r); p.addColorStop(0, `rgba(${color},${alpha})`); p.addColorStop(1, `rgba(${color},0)`); g.fillStyle = p; g.fillRect(x + o - r, y - r, r * 2, r * 2); }
+    };
+    const tints = ['70,84,150', '88,70,150', '60,96,140', '120,96,120'];
+    for (let i = 0; i < 260; i++) puff(rnd() * w, h / 2 + bell() * 120, 40 + rnd() * 130, tints[rnd() * 4 | 0], .05);
+    for (let i = 0; i < 90; i++) puff(rnd() * w, h / 2 + bell() * 40, 20 + rnd() * 60, '2,3,8', .3);
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 24), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, depthWrite: false, toneMapped: false }));
+  dome.rotation.copy(tilt); dome.renderOrder = -3;
+  sky.add(dome);
+  /* Stars: most are faint, a few are bright, and more of them sit in the band */
+  const N = 5200, pos = [], col = [], size = [], v = new THREE.Vector3(), c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    if (i < N * .5) { const a = rnd() * TAU; v.set(Math.cos(a), bell() * .3, Math.sin(a)).normalize().applyEuler(tilt); }
+    else { const y = rnd() * 2 - 1, a = rnd() * TAU, r = Math.sqrt(1 - y * y); v.set(Math.cos(a) * r, y, Math.sin(a) * r); }
+    v.multiplyScalar(280); pos.push(v.x, v.y, v.z);
+    const bright = rnd() ** 7;
+    size.push(1.1 + bright * 4.2);
+    c.set(['#ffffff', '#cfdcff', '#aec4ff', '#ffe9cf', '#ffd2a8'][rnd() * 5 | 0]).multiplyScalar(.3 + bright * .7 + rnd() * .3);
+    col.push(c.r, c.g, c.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
+  const stars = new THREE.Points(geo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ratio: { value: Math.min(devicePixelRatio, 2) } },
+    vertexShader: 'attribute float size; attribute vec3 color; uniform float ratio; varying vec3 c; void main() { c = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = size * ratio; }',
+    fragmentShader: 'varying vec3 c; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * smoothstep(1., .1, d), 1.); }'
+  }));
+  stars.renderOrder = -2;
+  sky.add(stars);
+  scene.add(sky);
+  /* Planet: nearly black ground, lit edge and a thin glowing atmosphere in the lighting colour */
+  const R = 60, AIR = 61.4, glow = { value: new THREE.Color() };
+  const varying = 'varying vec3 n; varying vec3 p; void main() { n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); p = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+  const ground = new THREE.Mesh(new THREE.SphereGeometry(R, 160, 120), new THREE.ShaderMaterial({ uniforms: { glow }, vertexShader: varying,
+    fragmentShader: `uniform vec3 glow; varying vec3 n; varying vec3 p; void main() {
+      float edge = pow(1. - max(dot(normalize(n), normalize(cameraPosition - p)), 0.), 16.);
+      float pool = exp(-dot(p.xz, p.xz) / 22.);
+      gl_FragColor = vec4(vec3(.004, .005, .011) + glow * (edge * .55 + pool * .1), 1.);
+      #include <colorspace_fragment>
+    }` }));
+  const air = new THREE.Mesh(new THREE.SphereGeometry(AIR, 160, 120), new THREE.ShaderMaterial({ uniforms: { glow }, vertexShader: varying, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    fragmentShader: `uniform vec3 glow; varying vec3 n; varying vec3 p; void main() {
+      float k = clamp(abs(dot(normalize(n), normalize(cameraPosition - p))) / ${Math.sqrt(1 - (R / AIR) ** 2).toFixed(4)}, 0., 1.);
+      gl_FragColor = vec4(glow * pow(k, 3.5) * .5, 1.);
+      #include <colorspace_fragment>
+    }` }));
+  ground.position.y = air.position.y = -R - .03;
+  ground.renderOrder = air.renderOrder = -1;
+  scene.add(ground, air);
+  return { follow: camera => sky.position.copy(camera.position), tint: c => glow.value.copy(c) };
+}
+
 /* ---------- Viewer ---------- */
 const PARTS_3D = ['case', 'glass', 'board', 'cpu', 'ram', 'ssd', 'cooler', 'gpu', 'psu', 'cables'];
 const ease = t => 1 - (1 - t) ** 3;
@@ -587,7 +650,8 @@ export async function createViewer(host, { onPick, still } = {}) {
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   scene.add(floor);
 
-  const camera = new THREE.PerspectiveCamera(26, 1, .5, 80);
+  const camera = new THREE.PerspectiveCamera(26, 1, .5,  400);
+  const space = still ? null : galaxy(scene);
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: .08, enablePan: false, enableZoom: false, minPolarAngle: .25, maxPolarAngle: 1.56 });
   canvas.style.touchAction = 'pan-y'; // vertical swipes keep scrolling the page
@@ -606,6 +670,7 @@ export async function createViewer(host, { onPick, still } = {}) {
       if (k === 1) { tweens.delete(t); t.done?.(); }
     }
     const moving = controls.update();
+    space?.follow(camera);
     renderer.render(scene, camera);
     if (moving || tweens.size) invalidate();
   }
@@ -671,6 +736,7 @@ export async function createViewer(host, { onPick, still } = {}) {
     M.blade.color.set(white ? '#c3c8c6' : on ? '#4a5053' : '#3a4043');
     M.blade.emissive.copy(c); M.blade.emissiveIntensity = on ? .34 : 0;
     const spots = [[l.L * .42, l.top - 20, l.W - 45, 5], [l.L - 75, l.H * .55, l.W * .6, 5]];
+    space?.tint(on ? c : new THREE.Color('#7f8fb8'));
     rim.color.copy(c).lerp(new THREE.Color('#ffffff'), .35); rim.intensity = 1.9;
     glow.forEach((g, i) => { const [x, y, z, power] = spots[i]; g.color.copy(c); g.intensity = on ? power * inside : 0; g.distance = 9; g.position.set(x, y, z).multiplyScalar(MM); });
   }
