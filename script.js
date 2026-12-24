@@ -293,6 +293,7 @@ function drawStep() {
   $('back').disabled = step === 0;
   $('next').textContent = s.key === 'done' ? 'Add to cart' : `Next: ${STEPS[step + 1].name.replace('Your build', 'overview').toLowerCase().replace('windows', 'Windows')}`;
   const pictured = !['light', 'os'].includes(s.key);
+  $('rail').classList.toggle('list', !p);
   $('rail').innerHTML = !p ? '<div class="sheet" id="sheet"></div>' : p.items.map(o => `<label class="opt ${pictured || o.color ? '' : 'plain'}" id="row-${o.id}">
     <input type="radio" name="${p.key}" id="in-${p.key}-${o.id}" value="${o.id}">
     ${pictured ? '<span class="pic"></span>' : o.color ? `<span class="pic"><i style="--c:${o.color}"></i></span>` : ''}<b>${o.name}</b><small></small><em></em></label>`).join('');
@@ -317,6 +318,8 @@ function update(note = '') {
       const diff = o.price - chosen.price;
       row.querySelector('em').textContent = why ? '' : o === chosen ? (o.price ? euro(o.price) : 'Included') : diff === 0 ? 'Same price' : (diff > 0 ? '+' : '−') + euro(Math.abs(diff));
     }
+    const shown = p.items.filter(o => !$('row-' + o.id).hidden).length;
+    $('rail').style.setProperty('--cols', shown > 5 ? Math.ceil(shown / 2) : shown); // more than five options: two rows
     pictures();
   } else {
     $('sheet').innerHTML = STEPS.slice(0, -1).map((s, i) => { const o = get(state, s.key);
