@@ -124,7 +124,6 @@ const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(va
 function blocked(s, key, item) {
   const box = get(s, 'case');
   if (key === 'gpu' && item.size[0] > box.gpu) return `Too long for the ${box.name}`;
-  if (key === 'case' && get(s, 'gpu').size[0] > item.gpu) return 'Too short for your graphics card';
   if (key === 'board' && box.board === 'mATX' && item.form !== 'mATX') return `Too big for the ${box.name}`;
   if (key === 'cooler') {
     if (item.air && item.air[1] > box.cooler) return `Too tall for the ${box.name}`;
@@ -138,7 +137,7 @@ function blocked(s, key, item) {
 /* Swap dependent parts after a change (closest price that fits) and describe what happened */
 function resolve(s) {
   const notes = [];
-  for (const [key, label] of [['board', 'Motherboard'], ['cooler', 'Cooling'], ['psu', 'Power supply']]) {
+  for (const [key, label] of [['gpu', 'Graphics card'], ['board', 'Motherboard'], ['cooler', 'Cooling'], ['psu', 'Power supply']]) {
     const fits = i => !blocked(s, key, i) && (key !== 'board' || i.socket === get(s, 'cpu').socket);
     const old = get(s, key);
     if (fits(old)) continue;
@@ -238,69 +237,158 @@ function drawPC(s) {
   </svg>`;
 }
 
+/* ---------- Steps: the order people build in. Parts must have the same key in the catalogue ---------- */
+const STEPS = [
+  { key: 'case', name: 'Case', title: 'Pick a case', tip: 'This sets what fits. Everything you see next is checked against it.' },
+  { key: 'gpu', name: 'Graphics', title: 'Choose a graphics card', tip: 'The part that matters most for games.' },
+  { key: 'cpu', name: 'Processor', title: 'Choose a processor', tip: 'We match the motherboard to it.' },
+  { key: 'board', name: 'Motherboard', title: 'Choose a motherboard', tip: 'These all fit your case and processor.' },
+  { key: 'cooler', name: 'Cooling', title: 'Choose the cooling', tip: 'Air is simple. Liquid is quieter under load.' },
+  { key: 'ram', name: 'Memory', title: 'Choose the memory', tip: '32 GB is plenty for games. Go higher for video and 3D.' },
+  { key: 'ssd', name: 'Storage', title: 'Choose the storage', tip: 'Big games now take 100 GB or more each.' },
+  { key: 'psu', name: 'Power', title: 'Choose a power supply', tip: 'Anything too weak for your build is switched off.' },
+  { key: 'light', name: 'Lighting', title: 'Pick your light', tip: 'It lights the PC, and this page with it.' },
+  { key: 'os', name: 'Windows', title: 'Add Windows', tip: 'Installed and updated, or leave the drive empty.' },
+  { key: 'done', name: 'Your build', title: 'That’s your PC', tip: 'Choose any part to change it.' }
+];
+const stepOf = key => STEPS.findIndex(s => s.key === key);
+
 /* ---------- Page state ---------- */
-let viewer = null; // the 3D view, once loaded; until then (or without WebGL) the drawing is shown
-let stills = null, heroTimer; // renders pictures of builds for the hero and the ready-made builds
-const chosenParts = (s = state) => Object.fromEntries(PARTS.map(p => [p.key, get(s, p.key)]));
-const still = s => `<img src="${stills.picture(chosenParts(s))}" alt="${get(s, 'case').name} PC in ${get(s, 'finish').name.toLowerCase()} with ${get(s, 'gpu').name}">`;
-function heroStill() {
-  clearTimeout(heroTimer);
-  heroTimer = setTimeout(() => { $('hero-pc').innerHTML = still(state); viewer?.show(chosenParts()); }, 120);
-}
 let state = load('kw-build', null);
 if (!valid(state)) state = { ...START };
 resolve(state);
+let step = Math.min(load('kw-step', 0) || 0, STEPS.length - 1), furthest = Math.max(step, load('kw-far', 0) || 0);
 let cart = load('kw-cart', []);
 cart = Array.isArray(cart) ? cart.filter(valid) : [];
+const past = []; // earlier builds, for Undo
+let viewer = null, stills = null; // 3D view and part pictures, once loaded; without WebGL the drawing stays
+const chosenParts = (s = state) => Object.fromEntries(PARTS.map(p => [p.key, get(s, p.key)]));
+const PARTS_INSIDE = ['gpu', 'cpu', 'board', 'cooler', 'ram', 'ssd', 'psu']; // steps where the camera moves in close
+const HINT = 'Drag to turn. Click a part to change it.';
+const HIDDEN = { cpu: 'The cooler is hidden so you can see the processor.', board: 'Cooler and graphics card are hidden so you can see the motherboard.', ssd: 'The cooler is hidden so you can see the drive.' };
 
-/* Configurator markup is drawn once, then only updated */
-$('groups').innerHTML = PARTS.map((p, i) => `<details ${i < 2 ? 'open' : ''}><summary><b>${p.name}</b><span id="now-${p.key}"></span></summary>
-  <div class="choices ${p.swatch ? 'swatches' : ''}" role="radiogroup" aria-label="${p.name}">${p.items.map(o => `<label class="choice" id="row-${p.key}-${o.id}" ${o.color ? `style="--c:${o.color}"` : ''}>
-    <input type="radio" name="${p.key}" id="in-${p.key}-${o.id}" value="${o.id}"><span>${o.name}${o.note ? `<small>${o.note}</small>` : ''}</span><em></em></label>`).join('')}</div></details>`).join('');
+/* ---------- Drawing the page ---------- */
+$('track').style.setProperty('--n', STEPS.length);
+$('track').innerHTML = STEPS.map((s, i) => `<li style="--i:${i}"><button type="button" data-step="${i}"><b>${s.name}</b></button></li>`).join('');
+$('finish').innerHTML = PARTS.find(p => p.key === 'finish').items.map(o =>
+  `<label class="pill" style="--c:${o.color}"><input type="radio" name="finish" value="${o.id}"><i></i>${o.name}</label>`).join('');
+$('trio').innerHTML = BUILDS.map((b, i) => `<article style="--c:${get(b.set, 'light').color}"><div class="shot">${drawPC(b.set)}</div><h3>${b.name}</h3><p>${b.text}</p>
+  <ul>${['case', 'gpu', 'cpu', 'ram'].map(k => `<li>${get(b.set, k).name}</li>`).join('')}</ul>
+  <div class="row"><b>${euro(price(b.set))}</b><button class="btn" type="button" data-build="${i}">Open ${b.name}</button></div></article>`).join('');
 
-$('hero-lights').innerHTML = PARTS.find(p => p.key === 'light').items.map(o =>
-  `<button class="dot" type="button" data-light="${o.id}" style="--c:${o.color}" aria-label="${o.name}" title="${o.name}"><i></i></button>`).join('');
-
-$('trio').innerHTML = BUILDS.map((b, i) => `<article><div class="shot">${drawPC(b.set)}</div><h3>${b.name}</h3><p>${b.text}</p>
-  <ul>${['gpu', 'cpu', 'ram', 'ssd'].map(k => `<li>${get(b.set, k).name}</li>`).join('')}</ul>
-  <div class="price">${euro(price(b.set))}</div><button class="btn" type="button" data-build="${i}">Customise ${b.name}</button></article>`).join('');
+/* Draw the options of the current step; update() then fills in prices and what fits */
+function drawStep() {
+  const s = STEPS[step], p = PARTS.find(x => x.key === s.key);
+  $('step-title').textContent = s.title;
+  $('step-tip').textContent = s.tip;
+  $('finish').hidden = s.key !== 'case';
+  $('back').disabled = step === 0;
+  $('next').textContent = s.key === 'done' ? 'Add to cart' : `Next: ${STEPS[step + 1].name.replace('Your build', 'overview').toLowerCase().replace('windows', 'Windows')}`;
+  const pictured = !['light', 'os'].includes(s.key);
+  $('rail').innerHTML = !p ? '<div class="sheet" id="sheet"></div>' : p.items.map(o => `<label class="opt ${pictured || o.color ? '' : 'plain'}" id="row-${o.id}">
+    <input type="radio" name="${p.key}" id="in-${p.key}-${o.id}" value="${o.id}">
+    ${pictured ? '<span class="pic"></span>' : o.color ? `<span class="pic"><i style="--c:${o.color}"></i></span>` : ''}<b>${o.name}</b><small></small><em></em></label>`).join('');
+  $('rail').setAttribute('aria-label', s.title);
+  $('rail').scrollLeft = 0;
+  document.querySelectorAll('#track li').forEach((li, i) => {
+    li.className = i <= furthest ? 'done' : '';
+    li.firstChild.toggleAttribute('aria-current', i === step);
+  });
+  $('viewer-note').textContent = HIDDEN[s.key] ?? HINT;
+  save('kw-step', step); save('kw-far', furthest);
+}
 
 function update(note = '') {
+  const key = STEPS[step].key, p = PARTS.find(x => x.key === key);
   if (viewer) viewer.show(chosenParts());
-  else $('config-pc').innerHTML = drawPC(state);
-  if (stills) heroStill();
-  else $('hero-pc').innerHTML = drawPC(state);
-  for (const p of PARTS) {
-    const chosen = get(state, p.key);
-    $('now-' + p.key).textContent = chosen.name;
+  else $('view').innerHTML = drawPC(state);
+  if (p) {
+    const chosen = get(state, key);
     for (const o of p.items) {
-      const row = $(`row-${p.key}-${o.id}`), input = row.querySelector('input'), why = blocked(state, p.key, o);
-      row.hidden = p.key === 'board' && o.socket !== get(state, 'cpu').socket;
+      const row = $('row-' + o.id), input = row.querySelector('input'), why = blocked(state, key, o);
+      row.hidden = key === 'board' && o.socket !== get(state, 'cpu').socket;
       input.checked = o === chosen;
       input.disabled = !!why;
-      const small = row.querySelector('small');
-      if (small) small.textContent = why || o.note;
+      row.querySelector('small').textContent = why || o.note || '';
       const diff = o.price - chosen.price;
-      row.querySelector('em').textContent = o === chosen ? euro(o.price) : diff === 0 ? 'Same price' : (diff > 0 ? '+' : '−') + euro(Math.abs(diff));
+      row.querySelector('em').textContent = why ? '' : o === chosen ? (o.price ? euro(o.price) : 'Included') : diff === 0 ? 'Same price' : (diff > 0 ? '+' : '−') + euro(Math.abs(diff));
     }
+    pictures();
+  } else {
+    $('sheet').innerHTML = STEPS.slice(0, -1).map((s, i) => { const o = get(state, s.key);
+      return `<button type="button" data-step="${i}"><span>${s.name}</span><b>${o.name}${s.key === 'case' ? ', ' + get(state, 'finish').name.toLowerCase() : ''}</b><em>${o.price ? euro(o.price) : 'Included'}</em></button>`; }).join('')
+      + `<button type="button" disabled style="cursor:default"><span>Assembly and testing</span><b>By hand, 24-hour test</b><em>${euro(ASSEMBLY)}</em></button>`;
   }
-  const watts = get(state, 'psu').watts;
-  $('power-text').textContent = `${peak(state)} W of ${watts} W`;
+  $('finish').querySelectorAll('input').forEach(i => { i.checked = i.value === state.finish; });
+  const watts = get(state, 'psu').watts, light = get(state, 'light');
+  document.documentElement.style.setProperty('--glow', light.id === 'off' ? '#c3cad8' : light.color);
+  $('power-text').textContent = `${peak(state)} of ${watts} W`;
   $('power-bar').style.width = Math.min(100, peak(state) / watts * 100) + '%';
   $('total').textContent = $('dock-total').textContent = euro(price(state));
+  $('undo').disabled = !past.length;
   $('notice').textContent = note;
   clearTimeout(noticeTimer);
   if (note) noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 7000);
-  document.querySelectorAll('.dot').forEach(d => d.setAttribute('aria-pressed', d.dataset.light === state.light));
   save('kw-build', state);
+  nudges();
+}
+
+/* A 3D picture for every option, made one at a time so the page stays smooth */
+const shots = new Map();
+let run = 0;
+async function pictures() {
+  const mine = ++run, key = STEPS[step].key;
+  if (!stills) return;
+  for (const o of PARTS.find(p => p.key === key).items) {
+    const pic = $('row-' + o.id)?.querySelector('.pic');
+    if (!pic || $('row-' + o.id).hidden || !stills.can(key)) continue;
+    const lit = o.look?.lit || o.look?.fans?.lit, id = [key, o.id, ['case', 'cooler'].includes(key) && state.finish, lit && state.light].join();
+    if (!shots.has(id)) {
+      await new Promise(r => setTimeout(r, 30));
+      if (mine !== run) return;
+      shots.set(id, stills.part(key, o, chosenParts()));
+    }
+    if (pic.dataset.id !== id) { pic.dataset.id = id; pic.innerHTML = `<img src="${shots.get(id)}" alt="">`; }
+  }
+}
+
+/* Scroll a row sideways to one of its items, without moving the page */
+function centre(row, item) {
+  if (item) row.scrollLeft += item.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - item.offsetWidth) / 2;
+}
+function go(i, { focus = true, note = '' } = {}) {
+  step = Math.max(0, Math.min(STEPS.length - 1, i));
+  furthest = Math.max(furthest, step);
+  drawStep();
+  update(note);
+  document.querySelector('.stage').classList.toggle('inside', PARTS_INSIDE.includes(STEPS[step].key));
+  viewer?.look(STEPS[step].key);
+  centre($('rail'), $('rail').querySelector('input:checked')?.closest('.opt'));
+  centre($('track'), $('track').children[step]);
+  nudges();
+  if (focus) $('step-title').focus({ preventScroll: true });
+}
+function nudges() {
+  const r = $('rail');
+  $('rail-prev').hidden = r.scrollLeft < 8;
+  $('rail-next').hidden = r.scrollLeft + r.clientWidth > r.scrollWidth - 8;
+  r.classList.toggle('more-l', !$('rail-prev').hidden);
+  r.classList.toggle('more-r', !$('rail-next').hidden);
+}
+
+function change(next, note) {
+  past.push({ ...state });
+  if (past.length > 50) past.shift();
+  state = next;
+  update([note, resolve(state)].filter(Boolean).join(' '));
 }
 
 function updateCart() {
   $('cart-count').textContent = cart.length;
-  $('cart-items').innerHTML = cart.length ? cart.map((s, i) => `<div class="item"><div class="item-top"><b>${get(s, 'case').name} PC, ${get(s, 'finish').name.toLowerCase()}</b><b>${euro(price(s))}</b></div>
+  $('cart-items').innerHTML = cart.length ? cart.map((s, i) => `<div class="item"><div class="row"><b>${get(s, 'case').name}, ${get(s, 'finish').name.toLowerCase()}</b><b>${euro(price(s))}</b></div>
     <p>${['gpu', 'cpu', 'board', 'ram', 'ssd', 'cooler', 'psu', 'os'].map(k => get(s, k).name).join(', ')}</p>
-    <button class="text-btn" type="button" data-edit="${i}">Edit</button> <button class="text-btn" type="button" data-remove="${i}">Remove</button></div>`).join('')
-    : '<p class="empty">Nothing here yet. Configure a PC and add it to your cart.</p>';
+    <button class="pill" type="button" data-edit="${i}">Edit</button> <button class="pill" type="button" data-remove="${i}">Remove</button></div>`).join('')
+    : '<p class="empty">Nothing here yet. Build a PC and add it to your cart.</p>';
   $('cart-foot').hidden = !cart.length;
   $('cart-total').textContent = euro(cart.reduce((sum, s) => sum + price(s), 0));
   $('checkout-note').textContent = '';
@@ -308,14 +396,21 @@ function updateCart() {
 }
 
 /* ---------- Events ---------- */
-const openBuild = (set, note) => { state = { ...set }; update(note); $('configurator').scrollIntoView(); };
+const openBuild = (set, note) => { past.push({ ...state }); state = { ...set }; resolve(state); go(STEPS.length - 1, { focus: false, note }); scrollTo({ top: 0 }); };
 const addToCart = () => { cart.push({ ...state }); updateCart(); $('cart').showModal(); };
 
-$('groups').addEventListener('change', e => { state[e.target.name] = e.target.value; update(resolve(state)); });
-$('groups').addEventListener('submit', e => e.preventDefault());
-$('hero-lights').addEventListener('click', e => { const b = e.target.closest('.dot'); if (b) { state.light = b.dataset.light; update(); } });
-$('trio').addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b) openBuild(BUILDS[b.dataset.build].set, `${BUILDS[b.dataset.build].name} loaded. Change anything you like.`); });
-$('reset').addEventListener('click', () => { state = { ...START }; update('Back to our starting build.'); });
+$('rail').addEventListener('change', e => change({ ...state, [e.target.name]: e.target.value }));
+$('rail').addEventListener('submit', e => e.preventDefault());
+$('rail').addEventListener('scroll', nudges, { passive: true });
+addEventListener('resize', nudges);
+$('finish').addEventListener('change', e => change({ ...state, finish: e.target.value }));
+for (const id of ['track', 'rail']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) go(+b.dataset.step); });
+$('rail-prev').addEventListener('click', () => $('rail').scrollBy({ left: -$('rail').clientWidth * .8, behavior: 'smooth' }));
+$('rail-next').addEventListener('click', () => $('rail').scrollBy({ left: $('rail').clientWidth * .8, behavior: 'smooth' }));
+$('back').addEventListener('click', () => go(step - 1));
+$('next').addEventListener('click', () => STEPS[step].key === 'done' ? addToCart() : go(step + 1));
+$('undo').addEventListener('click', () => { if (past.length) { state = past.pop(); update('Last change undone.'); } });
+$('trio').addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b) openBuild(BUILDS[b.dataset.build].set, `${BUILDS[b.dataset.build].name} is on the stage. Change anything you like.`); });
 $('add').addEventListener('click', addToCart);
 $('dock-add').addEventListener('click', addToCart);
 $('open-cart').addEventListener('click', () => $('cart').showModal());
@@ -329,39 +424,35 @@ $('cart').addEventListener('click', e => {
 /* Connect your payment provider here */
 $('checkout').addEventListener('click', () => { $('checkout-note').textContent = "Checkout isn't connected yet. This is a front-page demo."; });
 
-const dockWatch = new IntersectionObserver(([e]) => { $('dock').hidden = !e.isIntersecting; }, { rootMargin: '-40% 0px -20% 0px' });
-dockWatch.observe($('configurator'));
-
-update();
+go(step, { focus: false });
 updateCart();
 
-/* ---------- 3D view: loaded after the page, or as soon as the configurator comes near ---------- */
+/* ---------- 3D: loaded right after the page ---------- */
 async function start3D() {
   try {
     const { createViewer, createStills } = await import('./viewer.js');
-    const v = await createViewer($('config-pc'), { onPick: key => { $('viewer-note').textContent = `${PARTS.find(p => p.key === key).name}: ${get(state, key).name}`; } });
+    const v = await createViewer($('view'), { onPick: key => { if (stepOf(key) >= 0) go(stepOf(key), { focus: false }); } });
     v.show(chosenParts());
-    $('config-pc').replaceChildren(v.canvas);
-    $('config-pc').classList.add('is-3d');
+    $('view').replaceChildren(v.canvas);
     v.start();
     viewer = v;
-    v.show(chosenParts());
-    $('viewer-bar').hidden = $('viewer-note').hidden = false;
-    const hint = 'Drag to turn, click a part to look closer. 3D illustration: details can differ from the real product.';
-    $('viewer-note').textContent = hint;
-    const toggle = (id, run) => $(id).addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); run(on); });
-    stills = await createStills(840, 900);
-    document.querySelectorAll('.shot').forEach((el, i) => { el.innerHTML = still(BUILDS[i].set); });
-    heroStill();
+    v.look(STEPS[step].key);
+    $('viewer-bar').hidden = false;
+    const press = (id, on) => $(id).setAttribute('aria-pressed', on);
+    const toggle = (id, act) => $(id).addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; press(id, on); act(on); });
     toggle('view-open', v.setOpen);
     toggle('view-explode', v.setExploded);
-    $('view-reset').addEventListener('click', () => { v.reset(); $('viewer-note').textContent = hint; });
-  } catch (e) { console.warn('3D view not available, keeping the drawing.', e); }
+    $('view-reset').addEventListener('click', () => { if ($('view-explode').getAttribute('aria-pressed') === 'true') { press('view-explode', false); v.setExploded(false); } v.look(null); $('viewer-note').textContent = HINT; });
+    await new Promise(r => setTimeout(r, 200));
+    const maker = await createStills();
+    for (const [i, el] of document.querySelectorAll('.shot').entries()) {
+      const s = BUILDS[i].set;
+      el.innerHTML = `<img src="${maker.build(chosenParts(s), 640, 660)}" alt="${get(s, 'case').name} with ${get(s, 'gpu').name}">`;
+    }
+    stills = maker;
+    v.show(chosenParts()); // finish and lighting are shared with the pictures, so set them back
+    if (PARTS.some(p => p.key === STEPS[step].key)) pictures();
+  } catch (e) { console.warn('3D view not available, keeping the drawing.', e); $('viewer-note').textContent = ''; }
 }
-let started = false;
-const startOnce = () => { if (!started) { started = true; near.disconnect(); start3D(); } };
-const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) startOnce(); }, { rootMargin: '600px' });
-near.observe($('configurator'));
-/* Also for the hero picture, once the page itself is done (not on data-saver connections) */
-if (!navigator.connection?.saveData) addEventListener('load', () => setTimeout(startOnce, 800));
+start3D();
 }

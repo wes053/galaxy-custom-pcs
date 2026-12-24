@@ -580,6 +580,9 @@ export async function createViewer(host, { onPick, still } = {}) {
   scene.add(key);
   const glow = [new THREE.PointLight(), new THREE.PointLight()];
   scene.add(...glow);
+  const rim = new THREE.DirectionalLight(); // coloured edge light, keeps dark cases off the dark stage
+  rim.position.set(-6, 5, -7);
+  scene.add(rim);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: .38 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   scene.add(floor);
@@ -610,9 +613,14 @@ export async function createViewer(host, { onPick, still } = {}) {
   controls.addEventListener('change', invalidate);
 
   const now = {}; // key -> { group, sig, home }
+  let looking = null; // the part this step is about
+  const HIDE = { cpu: ['cooler'], ssd: ['cooler'], board: ['cooler', 'gpu', 'cables'] };
+  const inside = () => looking && !['case'].includes(looking);
+  const glassGoal = () => open || exploded || inside() ? 0 : 1;
+  const applyHidden = () => { for (const k of PARTS_3D) if (k !== 'glass') now[k].group.visible = !(k === 'cables' && exploded) && !(!exploded && HIDE[looking]?.includes(k)); };
   let parts, l, open = false, exploded = false, glassTween, camTween;
   const goal = k => {
-    const h = now[k].home, e = exploded ? explodeOf(k, l) : null;
+    const h = now[k].home, e = exploded ? explodeOf(k, l) : k === 'psu' && looking === 'psu' ? (l.psu === 'back' ? [150, 0, 420] : [0, 0, 250]) : null;
     return new THREE.Vector3(...h).add(new THREE.Vector3(...(e ?? [0, 0, 0])));
   };
   function move(k, to, { from, ms = 550, delay = 0, done } = {}) {
@@ -630,12 +638,14 @@ export async function createViewer(host, { onPick, still } = {}) {
   }
 
   /* Camera */
+  const FOOT = still || innerWidth <= 760 ? 0 : 92; // px at the bottom of the live view taken by buttons (on phones they sit below it)
   function frameFor(target, radius, dir) {
+    if (!still && host.clientHeight) radius *= host.clientHeight / (host.clientHeight - FOOT);
     const v = camera.fov * Math.PI / 360, h = Math.atan(Math.tan(v) * camera.aspect);
     return { target, pos: target.clone().addScaledVector(dir.clone().normalize(), radius / Math.sin(Math.min(v, h))) };
   }
   function wholePC(dir = new THREE.Vector3(.62, .3, 1)) {
-    const c = new THREE.Vector3(l.L / 2, l.H / 2 - 8, l.W / 2), r = Math.hypot(l.L, l.H, l.W) / 2 * .93;
+    const c = new THREE.Vector3(l.L / 2, l.H / 2 - 8, l.W / 2), r = Math.hypot(l.L, l.H, l.W) / 2 * .87;
     if (exploded) c.z += 230;
     return frameFor(c.multiplyScalar(MM), r * MM * (exploded ? 1.32 : 1), dir);
   }
@@ -661,6 +671,7 @@ export async function createViewer(host, { onPick, still } = {}) {
     M.blade.color.set(white ? '#c3c8c6' : on ? '#4a5053' : '#3a4043');
     M.blade.emissive.copy(c); M.blade.emissiveIntensity = on ? .34 : 0;
     const spots = [[l.L * .42, l.top - 20, l.W - 45, 5], [l.L - 75, l.H * .55, l.W * .6, 5]];
+    rim.color.copy(c).lerp(new THREE.Color('#ffffff'), .35); rim.intensity = 1.9;
     glow.forEach((g, i) => { const [x, y, z, power] = spots[i]; g.color.copy(c); g.intensity = on ? power * inside : 0; g.distance = 9; g.position.set(x, y, z).multiplyScalar(MM); });
   }
 
@@ -682,7 +693,6 @@ export async function createViewer(host, { onPick, still } = {}) {
       const entry = now[k] = { group, sig, home: place(k, l) };
       const to = goal(k);
       const instant = still || first || k === 'case' || k === 'glass' || k === 'cables';
-      if (k === 'cables') group.visible = !exploded;
       if (instant) group.position.copy(to);
       else move(k, to, { from: to.clone().add(new THREE.Vector3(0, 0, 330)), delay: newCase ? changed * 60 : 160 });
       if (old) {
@@ -699,13 +709,15 @@ export async function createViewer(host, { onPick, still } = {}) {
         move(k, goal(k), { ms: 200 });
       }).catch(e => console.warn(`3D model for ${item.name} not loaded, using the generated one.`, e));
     }
-    if (first || newCase) now.glass.group.visible = !open;
-    if (changed && !open && !exploded && !still) {
+    applyHidden();
+    if (first || newCase) now.glass.group.visible = !!glassGoal();
+    if (changed && glassGoal() && !still) {
       now.glass.group.visible = true; now.glass.group.children[0].material.opacity = 0;
       glassTo(1, newCase ? 950 : 720);
     }
     if (first || still) { const v = wholePC(); camera.position.copy(v.pos); controls.target.copy(v.target); }
     else if (newCase) fly(wholePC(currentDir()));
+    else if (inside() && changed && !exploded) flyTo(looking);
     canvas.setAttribute('aria-label', `3D view of a ${next.finish.name.toLowerCase()} ${next.case.name} PC with ${next.gpu.name} and ${next.cooler.name}. Arrow keys turn it.`);
     invalidate();
   }
@@ -723,7 +735,7 @@ export async function createViewer(host, { onPick, still } = {}) {
       if (h.object.material === M.glass || h.object.material === M.mesh) continue;
       let o = h.object; while (o && !o.userData.key) o = o.parent;
       if (!o || !o.visible || o.userData.key === 'glass' || o.userData.key === 'cables') continue;
-      return focus(o.userData.key);
+      return onPick?.(o.userData.key);
     }
   });
   canvas.addEventListener('keydown', e => {
@@ -736,28 +748,36 @@ export async function createViewer(host, { onPick, still } = {}) {
     camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(s));
     invalidate();
   });
-  function focus(k) {
-    if (k === 'case') fly(wholePC(currentDir()));
-    else {
-      root.updateWorldMatrix(true, true);
-      const b = new THREE.Box3().setFromObject(now[k].group), s = b.getBoundingSphere(new THREE.Sphere());
-      fly(frameFor(s.center, Math.max(.7, s.radius * 1.12), new THREE.Vector3(.4, .32, 1)));
-    }
-    onPick?.(k);
+  function flyTo(k, ms) {
+    root.updateWorldMatrix(true, true);
+    const g = now[k].group, at = g.position.clone();
+    g.position.copy(goal(k)); g.updateMatrixWorld(true); // aim at where it will be
+    const s = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere());
+    g.position.copy(at);
+    fly(frameFor(s.center, Math.max(.95, s.radius * (k === 'cooler' ? .95 : 1.25)), new THREE.Vector3(.4, .32, 1)), ms);
+  }
+  /* Point the camera at one part and clear what is in front of it; null shows the whole PC */
+  function look(k) {
+    looking = now[k] ? k : null;
+    applyHidden();
+    move('psu', goal('psu'), { ms: 700 });
+    glassTo(glassGoal());
+    if (inside() && !exploded) flyTo(k, 900); else fly(wholePC(k ? currentDir() : undefined), 900);
   }
 
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.setViewOffset(w, h, 0, FOOT / 2, w, h); // keep the middle of the picture above the buttons
+    camera.updateProjectionMatrix();
     invalidate();
   }
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; scene.environment = studio(renderer); invalidate(); });
 
   return {
-    canvas, show, focus,
+    canvas, show, look,
     /* Draw one build right away and return it as an image */
     picture(parts, w, h) {
       renderer.setPixelRatio(1); renderer.setSize(w, h, false);
@@ -767,21 +787,46 @@ export async function createViewer(host, { onPick, still } = {}) {
     },
     /* Call once the canvas is in the page */
     start() { resize(); new ResizeObserver(resize).observe(host); },
-    setOpen(v) { open = v; if (!exploded) glassTo(v ? 0 : 1); },
+    setOpen(v) { open = v; glassTo(glassGoal()); },
     setExploded(v) {
       exploded = v;
-      now.cables.group.visible = !v;
+      applyHidden();
       for (const k of Object.keys(EXPLODE)) if (k !== 'glass') move(k, goal(k), { ms: 800 });
-      glassTo(v || open ? 0 : 1, v ? 0 : 600);
-      fly(wholePC(currentDir()), 800);
+      glassTo(glassGoal(), v ? 0 : 600);
+      if (!v && inside()) flyTo(looking, 800); else fly(wholePC(currentDir()), 800);
     },
-    reset() { fly(wholePC()); }
+    /* One part on its own, turned to its best side */
+    picturePart(k, parts, w, h) {
+      renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      show(parts);
+      floor.visible = false;
+      for (const x of PARTS_3D) now[x].group.visible = x === k || (k === 'case' && x === 'glass');
+      const g = now[k].group, turn = POSE[k] ?? [0, 0, 0];
+      g.rotation.set(turn[0], turn[1], turn[2] ?? 0, 'ZYX');
+      root.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(g), s = box.getBoundingSphere(new THREE.Sphere());
+      const v = frameFor(s.center, s.radius * (k === 'case' ? .86 : .82), new THREE.Vector3(...(LOOK[k] ?? [.45, .35, 1])));
+      camera.position.copy(v.pos); camera.lookAt(v.target);
+      renderer.toneMappingExposure = parts.finish.id === 'white' && ['case', 'cooler'].includes(k) ? 1.1 : 1.9; // small pictures of dark parts need more light
+      renderer.render(scene, camera);
+      renderer.toneMappingExposure = 1;
+      g.rotation.set(0, 0, 0); floor.visible = true;
+      for (const x of PARTS_3D) now[x].group.visible = true;
+      return canvas.toDataURL('image/webp', .88);
+    }
   };
 }
 
-/* Pictures of builds, for places that do not need a live 3D view. Finish and lighting are shared with
-   the live viewer, so call its show() again after taking pictures. */
-export async function createStills(w, h) {
+/* Pictures of whole builds and of single parts, for places that do not need a live 3D view.
+   Finish and lighting are shared with the live viewer, so call its show() again after picturing another build. */
+const POSE = { gpu: [-1.2, 0], ram: [0, -1.2, -Math.PI / 2] };
+const LOOK = { gpu: [.3, .3, 1], cpu: [.2, .15, 1], board: [.3, .15, 1], ssd: [.2, .2, 1], case: [.62, .3, 1] };
+export async function createStills() {
   const v = await createViewer(document.createElement('div'), { still: true });
-  return { picture: parts => v.picture(parts, w, h) };
+  return {
+    can: key => key in build,
+    build: (parts, w, h) => v.picture(parts, w, h),
+    part: (key, item, parts) => v.picturePart(key, { ...parts, [key]: item }, 312, 300)
+  };
 }
