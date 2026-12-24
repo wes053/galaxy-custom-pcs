@@ -70,7 +70,7 @@ img, svg { display: block; }
 .studio { padding-inline: var(--gap); }
 .stage {
   position: relative; overflow: hidden; isolation: isolate;
-  height: clamp(430px, calc(100vh - var(--nav) - 318px), 760px);
+  height: clamp(500px, calc(100vh - var(--nav) - 262px), 840px);
   border-radius: 32px 32px 0 0;
   background:
     radial-gradient(60% 34% at 50% 100%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 72%),

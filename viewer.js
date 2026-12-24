@@ -645,7 +645,7 @@ export async function createViewer(host, { onPick, still } = {}) {
     return { target, pos: target.clone().addScaledVector(dir.clone().normalize(), radius / Math.sin(Math.min(v, h))) };
   }
   function wholePC(dir = new THREE.Vector3(.62, .3, 1)) {
-    const c = new THREE.Vector3(l.L / 2, l.H / 2 - 8, l.W / 2), r = Math.hypot(l.L, l.H, l.W) / 2 * .87;
+    const c = new THREE.Vector3(l.L / 2, l.H / 2 - 8, l.W / 2), r = Math.hypot(l.L, l.H, l.W) / 2 * .92;
     if (exploded) c.z += 230;
     return frameFor(c.multiplyScalar(MM), r * MM * (exploded ? 1.32 : 1), dir);
   }
