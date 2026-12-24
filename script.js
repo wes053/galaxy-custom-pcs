@@ -257,7 +257,8 @@ const stepOf = key => STEPS.findIndex(s => s.key === key);
 let state = load('kw-build', null);
 if (!valid(state)) state = { ...START };
 resolve(state);
-let step = Math.min(load('kw-step', 0) || 0, STEPS.length - 1), furthest = Math.max(step, load('kw-far', 0) || 0);
+let step = 0;
+const done = new Set(); // steps confirmed on this visit: an option picked, or Next pressed
 let cart = load('kw-cart', []);
 cart = Array.isArray(cart) ? cart.filter(valid) : [];
 let viewer = null, stills = null; // 3D view and part pictures, once loaded; without WebGL the drawing stays
@@ -275,6 +276,14 @@ $('trio').innerHTML = BUILDS.map((b, i) => `<article style="--c:${get(b.set, 'li
   <ul>${['case', 'gpu', 'cpu', 'ram'].map(k => `<li>${get(b.set, k).name}</li>`).join('')}</ul>
   <div class="row"><b>${euro(price(b.set))}</b><button class="btn" type="button" data-build="${i}">Open ${b.name}</button></div></article>`).join('');
 
+function drawTrack() {
+  if (STEPS.slice(0, -1).every(s => done.has(s.key))) done.add('done');
+  document.querySelectorAll('#track li').forEach((li, i) => {
+    li.className = done.has(STEPS[i].key) ? 'done' : '';
+    li.firstChild.toggleAttribute('aria-current', i === step);
+  });
+}
+
 /* Draw the options of the current step; update() then fills in prices and what fits */
 function drawStep() {
   const s = STEPS[step], p = PARTS.find(x => x.key === s.key);
@@ -289,12 +298,8 @@ function drawStep() {
     ${pictured ? '<span class="pic"></span>' : o.color ? `<span class="pic"><i style="--c:${o.color}"></i></span>` : ''}<b>${o.name}</b><small></small><em></em></label>`).join('');
   $('rail').setAttribute('aria-label', s.title);
   $('rail').scrollLeft = 0;
-  document.querySelectorAll('#track li').forEach((li, i) => {
-    li.className = i <= furthest ? 'done' : '';
-    li.firstChild.toggleAttribute('aria-current', i === step);
-  });
+  drawTrack();
   $('viewer-note').textContent = HIDDEN[s.key] ?? HINT;
-  save('kw-step', step); save('kw-far', furthest);
 }
 
 function update(note = '') {
@@ -356,7 +361,6 @@ function centre(row, item) {
 }
 function go(i, { focus = true, note = '' } = {}) {
   step = Math.max(0, Math.min(STEPS.length - 1, i));
-  furthest = Math.max(furthest, step);
   drawStep();
   update(note);
   document.querySelector('.stage').classList.toggle('inside', PARTS_INSIDE.includes(STEPS[step].key));
@@ -375,6 +379,8 @@ function nudges() {
 }
 
 function change(next, note) {
+  done.add(STEPS[step].key);
+  drawTrack();
   state = next;
   update([note, resolve(state)].filter(Boolean).join(' '));
 }
@@ -392,7 +398,7 @@ function updateCart() {
 }
 
 /* ---------- Events ---------- */
-const openBuild = (set, note) => { state = { ...set }; resolve(state); go(STEPS.length - 1, { focus: false, note }); scrollTo({ top: 0 }); };
+const openBuild = (set, note) => { state = { ...set }; resolve(state); STEPS.forEach(s => done.add(s.key)); go(STEPS.length - 1, { focus: false, note }); scrollTo({ top: 0 }); };
 const addToCart = () => { cart.push({ ...state }); updateCart(); $('cart').showModal(); };
 
 $('rail').addEventListener('change', e => change({ ...state, [e.target.name]: e.target.value }));
@@ -404,7 +410,11 @@ for (const id of ['track', 'rail']) $(id).addEventListener('click', e => { const
 $('rail-prev').addEventListener('click', () => $('rail').scrollBy({ left: -$('rail').clientWidth * .8, behavior: 'smooth' }));
 $('rail-next').addEventListener('click', () => $('rail').scrollBy({ left: $('rail').clientWidth * .8, behavior: 'smooth' }));
 $('back').addEventListener('click', () => go(step - 1));
-$('next').addEventListener('click', () => STEPS[step].key === 'done' ? addToCart() : go(step + 1));
+$('next').addEventListener('click', () => {
+  if (STEPS[step].key === 'done') return addToCart();
+  done.add(STEPS[step].key);
+  go(step + 1);
+});
 $('trio').addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b) openBuild(BUILDS[b.dataset.build].set, `${BUILDS[b.dataset.build].name} is on the stage. Change anything you like.`); });
 $('add').addEventListener('click', addToCart);
 $('dock-add').addEventListener('click', addToCart);
