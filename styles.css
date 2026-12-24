@@ -276,3 +276,20 @@ body::before {
 @media (max-width: 760px) {
   #view { mask-image: linear-gradient(transparent, #000 14%, #000 90%, transparent); }
 }
+
+/* Lighting colours on the 3D view */
+.lights { position: absolute; left: clamp(20px, 3vw, 48px); bottom: 0; margin: 0; padding: 0; border: 0; pointer-events: auto; }
+.lights legend { padding: 0 0 6px 6px; font-size: 14px; color: #c6ccd9; }
+.lights legend b { color: var(--text); }
+#light-dots { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 22px; background: #0c0e18d9; }
+.lights label { position: relative; display: grid; place-items: center; width: 38px; height: 40px; }
+.lights input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.lights i { width: 20px; height: 20px; border-radius: 50%; background: var(--c); }
+.lights label:hover i { box-shadow: 0 0 12px var(--c); }
+.lights input:checked + i { outline: 2px solid var(--text); outline-offset: 3px; box-shadow: 0 0 14px var(--c); }
+.lights input:focus-visible + i { outline: 3px solid var(--glow); outline-offset: 4px; }
+.lights .off i { background: linear-gradient(45deg, transparent 45%, #9aa2b5 45% 55%, transparent 55%); box-shadow: inset 0 0 0 2px #9aa2b5; }
+@media (max-width: 1080px) {
+  .lights { position: static; }
+  .lights legend { margin-inline: auto; padding: 0 0 6px; }
+}

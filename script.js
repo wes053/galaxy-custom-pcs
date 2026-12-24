@@ -89,6 +89,7 @@ const PARTS = [
   { key: 'light', name: 'Lighting', swatch: true, items: [
     { id: 'apricot', name: 'Apricot', price: 0, color: '#ff9b6a' },
     { id: 'ice', name: 'Ice', price: 0, color: '#8fe3ff' },
+    { id: 'violet', name: 'Violet', price: 0, color: '#a98bff' },
     { id: 'rose', name: 'Rose', price: 0, color: '#ff6f91' },
     { id: 'lime', name: 'Lime', price: 0, color: '#c8f56a' },
     { id: 'white', name: 'Warm white', price: 0, color: '#fff1dc' },
@@ -272,6 +273,8 @@ $('track').style.setProperty('--n', STEPS.length);
 $('track').innerHTML = STEPS.map((s, i) => `<li style="--i:${i}"><button type="button" data-step="${i}"><b>${s.name}</b><small></small></button></li>`).join('');
 $('finish').innerHTML = PARTS.find(p => p.key === 'finish').items.map(o =>
   `<label class="pill" style="--c:${o.color}"><input type="radio" name="finish" value="${o.id}"><i></i>${o.name}</label>`).join('');
+$('light-dots').innerHTML = PARTS.find(p => p.key === 'light').items.map(o =>
+  `<label class="${o.id}" style="--c:${o.color}" title="${o.name}"><input type="radio" name="quick-light" value="${o.id}" aria-label="${o.name}"><i></i></label>`).join('');
 $('trio').innerHTML = BUILDS.map((b, i) => `<article style="--c:${get(b.set, 'light').color}"><div class="shot">${drawPC(b.set)}</div><h3>${b.name}</h3><p>${b.text}</p>
   <ul>${['case', 'gpu', 'cpu', 'ram'].map(k => `<li>${get(b.set, k).name}</li>`).join('')}</ul>
   <div class="row"><b>${euro(price(b.set))}</b><button class="btn" type="button" data-build="${i}">Open ${b.name}</button></div></article>`).join('');
@@ -336,6 +339,8 @@ function update(note = '') {
   }
   $('finish').querySelectorAll('input').forEach(i => { i.checked = i.value === state.finish; });
   const watts = get(state, 'psu').watts, light = get(state, 'light');
+  $('light-dots').querySelectorAll('input').forEach(i => { i.checked = i.value === light.id; });
+  $('light-name').textContent = light.name;
   document.documentElement.style.setProperty('--glow', light.id === 'off' ? '#c3cad8' : light.color);
   $('power-text').textContent = `${peak(state)} of ${watts} W`;
   $('power-bar').style.width = Math.min(100, peak(state) / watts * 100) + '%';
@@ -461,6 +466,8 @@ $('rail').addEventListener('submit', e => e.preventDefault());
 $('rail').addEventListener('scroll', place, { passive: true });
 addEventListener('resize', place);
 $('finish').addEventListener('change', e => change({ ...state, finish: e.target.value }));
+/* Colour buttons on the 3D view: the same choice as the Lighting step, from any step */
+$('lights').addEventListener('change', e => { done.add('light'); apply({ ...state, light: e.target.value }); });
 for (const id of ['track', 'rail']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) go(+b.dataset.step); });
 draggable($('rail'));
 draggable($('track'));
