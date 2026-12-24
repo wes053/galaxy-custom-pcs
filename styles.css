@@ -301,3 +301,5 @@ body::before {
 /* Keep the top bar on one line on tablets */
 .nav .brand, .nav nav a { white-space: nowrap; }
 @media (min-width: 761px) and (max-width: 900px) { .nav, .nav nav { gap: 16px; } .nav nav a { font-size: 14.5px; } }
+.nav .brand svg { flex: none; }
+@media (min-width: 761px) and (max-width: 900px) { .nav .brand { font-size: 17px; } }
