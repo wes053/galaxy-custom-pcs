@@ -638,7 +638,7 @@ export async function createViewer(host, { onPick, still } = {}) {
   }
 
   /* Camera */
-  const FOOT = still || innerWidth <= 760 ? 0 : 92; // px at the bottom of the live view taken by buttons (on phones they sit below it)
+  const FOOT = still || innerWidth <= 760 ? 0 : 110; // px at the bottom of the live view taken by buttons (on phones they sit below it)
   function frameFor(target, radius, dir) {
     if (!still && host.clientHeight) radius *= host.clientHeight / (host.clientHeight - FOOT);
     const v = camera.fov * Math.PI / 360, h = Math.atan(Math.tan(v) * camera.aspect);
@@ -769,7 +769,7 @@ export async function createViewer(host, { onPick, still } = {}) {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.setViewOffset(w, h, 0, FOOT / 2, w, h); // keep the middle of the picture above the buttons
+    camera.aspect = w / h; camera.setViewOffset(w, h, 0, FOOT * .22, w, h); // middle of the picture sits a little above centre, clear of the buttons
     camera.updateProjectionMatrix();
     invalidate();
   }
