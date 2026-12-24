@@ -5,7 +5,7 @@ $types = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
-Write-Host "Custom PC Twente running at http://localhost:$Port/  (Ctrl+C or close this window to stop)"
+Write-Host "Galaxy Custom PC's running at http://localhost:$Port/  (Ctrl+C or close this window to stop)"
 try {
   while ($listener.IsListening) {
     $ctx = $listener.GetContext()
