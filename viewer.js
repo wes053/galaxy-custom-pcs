@@ -651,11 +651,12 @@ export async function createViewer(host, { onPick, still } = {}) {
   let looking = null; // the part this step is about
   const HIDE = { cpu: ['cooler'], ssd: ['cooler'], board: ['cooler', 'gpu', 'cables'] };
   const inside = () => looking && !['case'].includes(looking);
-  const glassGoal = () => open || exploded || inside() ? 0 : 1;
+  const glassGoal = () => panel && !exploded ? 1 : 0;
   const applyHidden = () => { for (const k of PARTS_3D) if (k !== 'glass') now[k].group.visible = !(k === 'cables' && exploded) && !(!exploded && HIDE[looking]?.includes(k)); };
-  let parts, l, open = false, exploded = false, glassTween, camTween;
+  let parts, l, panel = still, // the side panel is off in the live view and on in the pictures of whole builds
+     exploded = false, glassTween, camTween;
   const goal = k => {
-    const h = now[k].home, e = exploded ? explodeOf(k, l) : k === 'psu' && looking === 'psu' ? (l.psu === 'back' ? [150, 0, 420] : [0, 0, 250]) : null;
+    const h = now[k].home, e = exploded ? explodeOf(k, l) : k === 'psu' && looking === 'psu' && !panel ? (l.psu === 'back' ? [150, 0, 420] : [0, 0, 250]) : null;
     return new THREE.Vector3(...h).add(new THREE.Vector3(...(e ?? [0, 0, 0])));
   };
   function move(k, to, { from, ms = 550, delay = 0, done } = {}) {
@@ -706,9 +707,24 @@ export async function createViewer(host, { onPick, still } = {}) {
     M.blade.color.set(white ? '#c3c8c6' : on ? '#4a5053' : '#3a4043');
     M.blade.emissive.copy(c); M.blade.emissiveIntensity = on ? .5 : 0;
     const spots = [[l.L * .42, l.top - 20, l.W - 45, 7.5], [l.L - 75, l.H * .55, l.W * .6, 7.5]];
-    rim.color.copy(c).lerp(new THREE.Color('#ffffff'), .35); rim.intensity = 1.9;
-    glow.forEach((g, i) => { const [x, y, z, power] = spots[i]; g.color.copy(c); g.intensity = on ? power * inside : 0; g.distance = 9; g.position.set(x, y, z).multiplyScalar(MM); });
+    rim.intensity = 1.9;
+    glow.forEach((g, i) => { const [x, y, z, power] = spots[i]; g.color.copy(c); g.distance = 9; g.position.set(x, y, z).multiplyScalar(MM); g.userData.full = on ? power * inside : 0; });
+    rim.userData.tint = c;
+    setSpill(spill);
   }
+  /* How much coloured light falls on the parts: 1 inside the closed build, 0 for parts outside the case. Parts with their own lights keep glowing */
+  let spill = 1, spillTween;
+  function setSpill(v) {
+    spill = v;
+    glow.forEach(g => { g.intensity = g.userData.full * v; });
+    rim.color.set('#ffffff').lerp(rim.userData.tint, .65 * v);
+  }
+  function spillTo(v) {
+    if (spillTween) tweens.delete(spillTween);
+    const a = spill;
+    spillTween = tween(500, t => setSpill(a + (v - a) * t));
+  }
+  const spillGoal = () => exploded || (looking === 'psu' && !panel) ? 0 : 1;
 
   /* Show a build: { gpu: item, cpu: item, ... }. Only parts that changed are replaced. */
   function show(next) {
@@ -794,9 +810,11 @@ export async function createViewer(host, { onPick, still } = {}) {
   /* Point the camera at one part and clear what is in front of it; null shows the whole PC */
   function look(k) {
     looking = now[k] ? k : null;
+    if (inside()) panel = false; // clear the way to the part
     applyHidden();
     move('psu', goal('psu'), { ms: 700 });
     glassTo(glassGoal());
+    spillTo(spillGoal());
     if (inside() && !exploded) flyTo(k, 900); else fly(wholePC(k ? currentDir() : undefined), 900);
   }
 
@@ -822,19 +840,36 @@ export async function createViewer(host, { onPick, still } = {}) {
     },
     /* Call once the canvas is in the page */
     start() { resize(); new ResizeObserver(resize).observe(host); },
-    setOpen(v) { open = v; glassTo(glassGoal()); },
+    get panel() { return panel; },
+    get exploded() { return exploded; },
+    setPanel(v) {
+      panel = v;
+      if (v && exploded) return this.setExploded(false); // put the parts back first
+      move('psu', goal('psu'), { ms: 500 });
+      glassTo(glassGoal(), v && looking === 'psu' ? 400 : 0);
+      spillTo(spillGoal());
+    },
     setExploded(v) {
       exploded = v;
+      if (v) panel = false;
+      spillTo(spillGoal());
       applyHidden();
       for (const k of Object.keys(EXPLODE)) if (k !== 'glass') move(k, goal(k), { ms: 800 });
       glassTo(glassGoal(), v ? 0 : 600);
       if (!v && inside()) flyTo(looking, 800); else fly(wholePC(currentDir()), 800);
+    },
+    /* Back to how the page starts: whole PC, parts in place, side panel off */
+    reset() {
+      panel = false; looking = null;
+      if (exploded) this.setExploded(false);
+      look(null);
     },
     /* One part on its own, turned to its best side */
     picturePart(k, parts, w, h) {
       renderer.setPixelRatio(1); renderer.setSize(w, h, false);
       camera.aspect = w / h; camera.updateProjectionMatrix();
       show(parts);
+      setSpill(0); // a part on its own is not lit by the case
       floor.visible = false;
       for (const x of PARTS_3D) now[x].group.visible = x === k || (k === 'case' && x === 'glass');
       const g = now[k].group, turn = POSE[k] ?? [0, 0, 0];
@@ -846,6 +881,7 @@ export async function createViewer(host, { onPick, still } = {}) {
       renderer.toneMappingExposure = parts.finish.id === 'white' && ['case', 'cooler'].includes(k) ? 1.1 : 1.9; // small pictures of dark parts need more light
       renderer.render(scene, camera);
       renderer.toneMappingExposure = 1;
+      setSpill(1);
       g.rotation.set(0, 0, 0); floor.visible = true;
       for (const x of PARTS_3D) now[x].group.visible = true;
       return canvas.toDataURL('image/webp', .88);

@@ -375,12 +375,18 @@ async function pictures() {
 function centre(row, item) {
   if (item) row.scrollLeft += item.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - item.offsetWidth) / 2;
 }
+/* The view buttons light up when what they name is on */
+function viewButtons() {
+  $('view-panel').setAttribute('aria-pressed', !!viewer?.panel);
+  $('view-explode').setAttribute('aria-pressed', !!viewer?.exploded);
+}
 function go(i, { focus = true, note = '' } = {}) {
   step = Math.max(0, Math.min(STEPS.length - 1, i));
   drawStep();
   update(note);
   document.querySelector('.stage').classList.toggle('inside', PARTS_INSIDE.includes(STEPS[step].key));
   viewer?.look(STEPS[step].key);
+  viewButtons();
   centre($('rail'), $('rail').querySelector('input:checked')?.closest('.opt'));
   centre($('track'), $('track').children[step]);
   place();
@@ -428,7 +434,7 @@ function resetPart() {
   if (s.key === 'case') next.finish = START.finish;
   done.delete(s.key);
   apply(next, `Back to our suggested ${s.noun}.`);
-  if (PARTS_INSIDE.includes(s.key)) viewer?.look(s.key);
+  if (PARTS_INSIDE.includes(s.key)) { viewer?.look(s.key); viewButtons(); }
 }
 /* Start over asks once more on the button itself */
 function startOver(button) {
@@ -512,11 +518,9 @@ async function start3D() {
     viewer = v;
     v.look(STEPS[step].key);
     $('viewer-bar').hidden = false;
-    const press = (id, on) => $(id).setAttribute('aria-pressed', on);
-    const toggle = (id, act) => $(id).addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; press(id, on); act(on); });
-    toggle('view-open', v.setOpen);
-    toggle('view-explode', v.setExploded);
-    $('view-reset').addEventListener('click', () => { if ($('view-explode').getAttribute('aria-pressed') === 'true') { press('view-explode', false); v.setExploded(false); } v.look(null); $('viewer-note').textContent = HINT; });
+    $('view-panel').addEventListener('click', () => { v.setPanel(!v.panel); viewButtons(); });
+    $('view-explode').addEventListener('click', () => { v.setExploded(!v.exploded); viewButtons(); });
+    $('view-reset').addEventListener('click', () => { v.reset(); viewButtons(); $('viewer-note').textContent = HINT; });
     await new Promise(r => setTimeout(r, 200));
     const maker = await createStills();
     for (const [i, el] of document.querySelectorAll('.shot').entries()) {
