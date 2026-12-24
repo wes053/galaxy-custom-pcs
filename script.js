@@ -258,7 +258,7 @@ let state = load('kw-build', null);
 if (!valid(state)) state = { ...START };
 resolve(state);
 let step = 0;
-const done = new Set(); // steps confirmed on this visit: an option picked, or Next pressed
+const done = new Set(); // steps where the visitor picked an option on this visit
 let cart = load('kw-cart', []);
 cart = Array.isArray(cart) ? cart.filter(valid) : [];
 let viewer = null, stills = null; // 3D view and part pictures, once loaded; without WebGL the drawing stays
@@ -402,6 +402,8 @@ const openBuild = (set, note) => { state = { ...set }; resolve(state); STEPS.for
 const addToCart = () => { cart.push({ ...state }); updateCart(); $('cart').showModal(); };
 
 $('rail').addEventListener('change', e => change({ ...state, [e.target.name]: e.target.value }));
+/* Clicking the option that is already selected counts as picking it too */
+$('rail').addEventListener('click', e => { if (e.target.matches('input')) { done.add(STEPS[step].key); drawTrack(); } });
 $('rail').addEventListener('submit', e => e.preventDefault());
 $('rail').addEventListener('scroll', nudges, { passive: true });
 addEventListener('resize', nudges);
@@ -410,11 +412,7 @@ for (const id of ['track', 'rail']) $(id).addEventListener('click', e => { const
 $('rail-prev').addEventListener('click', () => $('rail').scrollBy({ left: -$('rail').clientWidth * .8, behavior: 'smooth' }));
 $('rail-next').addEventListener('click', () => $('rail').scrollBy({ left: $('rail').clientWidth * .8, behavior: 'smooth' }));
 $('back').addEventListener('click', () => go(step - 1));
-$('next').addEventListener('click', () => {
-  if (STEPS[step].key === 'done') return addToCart();
-  done.add(STEPS[step].key);
-  go(step + 1);
-});
+$('next').addEventListener('click', () => STEPS[step].key === 'done' ? addToCart() : go(step + 1));
 $('trio').addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b) openBuild(BUILDS[b.dataset.build].set, `${BUILDS[b.dataset.build].name} is on the stage. Change anything you like.`); });
 $('add').addEventListener('click', addToCart);
 $('dock-add').addEventListener('click', addToCart);
