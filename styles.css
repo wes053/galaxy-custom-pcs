@@ -271,3 +271,8 @@ body::before {
     radial-gradient(1px 1px at 270px 390px, #aec4ff90, transparent), radial-gradient(1.3px 1.3px at 410px 300px, #fff8, transparent);
   background-size: 463px 431px, 389px 467px, 541px 503px, 317px 409px, 433px 557px, 601px 479px;
 }
+
+/* On phones the headline sits above the 3D view: let the sky fade in instead of starting at a hard edge */
+@media (max-width: 760px) {
+  #view { mask-image: linear-gradient(transparent, #000 14%, #000 90%, transparent); }
+}
