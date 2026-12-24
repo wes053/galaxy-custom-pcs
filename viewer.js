@@ -550,39 +550,16 @@ function studio(renderer) {
   return tex;
 }
 
-/* ---------- Night sky around the PC: stars and a faint Milky Way ---------- */
+/* ---------- Night sky around the PC: black, with only stars ---------- */
 function galaxy(scene) {
   let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const bell = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
   const sky = new THREE.Group(), tilt = new THREE.Euler(.5, 0, .62);
-  /* Milky Way: soft clouds along the equator of a tilted sphere. Added up per pixel with a little noise, so it stays free of stripes */
-  const map = canvasTexture(1024, 512, (g, w, h) => {
-    const sum = new Float32Array(w * h * 3);
-    const puff = (x, y, r, color, k) => {
-      for (let j = Math.max(0, Math.ceil(y - r)); j < Math.min(h, y + r); j++) for (let i = Math.ceil(x - r); i < x + r; i++) {
-        const d = 1 - ((i - x) ** 2 + (j - y) ** 2) / (r * r);
-        if (d <= 0) continue;
-        const at = (j * w + (i + w) % w) * 3;
-        for (let n = 0; n < 3; n++) sum[at + n] += color[n] * k * d * d;
-      }
-    };
-    const tints = [[70, 84, 150], [88, 70, 150], [60, 96, 140], [110, 90, 120]];
-    for (let i = 0; i < 260; i++) puff(rnd() * w, h / 2 + bell() * 60, 20 + rnd() * 65, tints[rnd() * 4 | 0], .04);
-    for (let i = 0; i < 80; i++) puff(rnd() * w, h / 2 + bell() * 20, 10 + rnd() * 30, [70, 75, 130], -.09);
-    const img = g.createImageData(w, h);
-    for (let i = 0; i < w * h; i++) {
-      for (let n = 0; n < 3; n++) img.data[i * 4 + n] = [2, 3, 8][n] + Math.max(0, sum[i * 3 + n]) + rnd() * 1.5;
-      img.data[i * 4 + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-  });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 24), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, depthWrite: false, toneMapped: false }));
-  dome.rotation.copy(tilt); dome.renderOrder = -3;
-  sky.add(dome);
-  /* Stars: most are faint, a few are bright, and more of them sit in the band */
+  scene.background = new THREE.Color('#000');
+  /* Stars: most are faint, a few are bright, slightly more along one tilted band */
   const N = 9000, pos = [], col = [], size = [], v = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < N; i++) {
-    if (i < N * .5) { const a = rnd() * TAU; v.set(Math.cos(a), bell() * .3, Math.sin(a)).normalize().applyEuler(tilt); }
+    if (i < N * .3) { const a = rnd() * TAU; v.set(Math.cos(a), bell() * .3, Math.sin(a)).normalize().applyEuler(tilt); }
     else { const y = rnd() * 2 - 1, a = rnd() * TAU, r = Math.sqrt(1 - y * y); v.set(Math.cos(a) * r, y, Math.sin(a) * r); }
     v.multiplyScalar(280); pos.push(v.x, v.y, v.z);
     const bright = rnd() ** 7;
