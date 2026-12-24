@@ -71,18 +71,19 @@ img, svg { display: block; }
 .studio { padding: 18px var(--gap) 0; }
 .stage {
   position: relative; overflow: hidden; isolation: isolate;
-  height: clamp(500px, calc(100vh - var(--nav) - 236px), 860px);
+  --h: clamp(520px, calc(100vh - var(--nav) - 318px), 860px); --ring: calc(var(--h) * .405); /* --h leaves the first row of parts in view */
+  height: var(--h);
   border-radius: 32px 32px 0 0;
   background:
     radial-gradient(60% 34% at 50% 100%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 72%),
-    radial-gradient(circle at 50% 47%, transparent 0 min(23vw, 226px), color-mix(in srgb, var(--glow) 42%, transparent) min(23.4vw, 230px), color-mix(in srgb, var(--glow) 12%, transparent) min(27vw, 266px), transparent min(46vw, 480px)),
+    radial-gradient(circle at 50% 46%, transparent 0 var(--ring), color-mix(in srgb, var(--glow) 42%, transparent) calc(var(--ring) + 4px), color-mix(in srgb, var(--glow) 12%, transparent) calc(var(--ring) + 40px), transparent min(46vw, 480px)),
     linear-gradient(#0d101a, #151a27 74%, #1b2131 74.2%, #0e111a);
 }
 .view { position: absolute; inset: 0; }
 .view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .view canvas:active { cursor: grabbing; }
 .view > svg { height: 100%; margin: auto; }
-.intro { position: absolute; left: clamp(20px, 3vw, 48px); top: clamp(24px, 6vh, 64px); width: min(27vw, 380px); display: grid; gap: 18px; justify-items: start; pointer-events: none; }
+.intro { position: absolute; left: clamp(20px, 3vw, 48px); top: clamp(24px, 6vh, 64px); width: min(27vw, 460px); display: grid; gap: 18px; justify-items: start; pointer-events: none; }
 .intro { transition: opacity .4s, visibility .4s; }
 .stage.inside .intro { opacity: 0; visibility: hidden; }
 .intro p { color: #c6ccd9; }
