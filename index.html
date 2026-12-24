@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kastwerk custom PCs</title>
+<meta name="claude:search" content="Front page of a custom PC shop with a working configurator. Visitors pick processor, graphics card, memory, cooling, case and lighting, and a drawn PC, the price and the power check update live. Deep petrol and apricot colours, with ready-made builds, a build timeline, FAQ and a cart.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Custom PCs built to order. Pick your parts, see the machine change as you go, and we build and test it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head>
+<body>
+<a class="skip" href="#configurator">Skip to the configurator</a>
+
+<header class="nav">
+  <a class="brand" href="#top">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2h13l5 3v14l-5 3H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="9.5" cy="9" r="3.2" fill="#ff9b6a"/><path d="M6 17h7" stroke="currentColor" stroke-width="2"/></svg>
+    Kastwerk
+  </a>
+  <nav aria-label="Main">
+    <a href="#configurator">Configurator</a>
+    <a href="#builds">Ready-made builds</a>
+    <a href="#process">How we build</a>
+    <a href="#questions">Questions</a>
+  </nav>
+  <button class="cart-btn" id="open-cart" type="button">Cart <span id="cart-count">0</span></button>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="hero-text">
+    <h1>Custom PCs, built around what you do</h1>
+    <p>Choose every part yourself or start from one of our builds. We put it together by hand, test it under load and send it ready to plug in.</p>
+    <div class="actions">
+      <a class="btn" href="#configurator">Configure your PC</a>
+      <a class="btn ghost" href="#builds">See ready-made builds</a>
+    </div>
+    <fieldset class="lights">
+      <legend>Try the lighting</legend>
+      <div id="hero-lights"></div>
+    </fieldset>
+  </div>
+  <div class="hero-pc" id="hero-pc"></div>
+</section>
+
+<section class="config" id="configurator" aria-labelledby="config-title">
+  <div class="preview">
+    <div class="preview-in">
+      <div class="viewer">
+        <div id="config-pc"></div>
+        <div class="viewer-bar" id="viewer-bar" hidden>
+          <button type="button" id="view-open" aria-pressed="false">Take off side panel</button>
+          <button type="button" id="view-explode" aria-pressed="false">Spread parts out</button>
+          <button type="button" id="view-reset">Reset view</button>
+        </div>
+        <p class="viewer-note" id="viewer-note" hidden></p>
+      </div>
+      <div class="power">
+        <div><span>Estimated peak power</span><b id="power-text"></b></div>
+        <div class="meter"><i id="power-bar"></i></div>
+      </div>
+      <div class="total">
+        <div><b id="total"></b><span>incl. 21% VAT</span></div>
+        <button class="btn" id="add" type="button">Add to cart</button>
+      </div>
+    </div>
+  </div>
+  <div class="options">
+    <div class="options-head">
+      <h2 id="config-title">Configure your PC</h2>
+      <button class="text-btn" id="reset" type="button">Start over</button>
+    </div>
+    <p>Every part you can select here works with the rest of your build. If a choice needs a stronger power supply or a different motherboard, we change it and tell you.</p>
+    <p class="notice" id="notice" role="status"></p>
+    <form id="groups"></form>
+    <p class="small">Prices are estimates and not yet an offer. Product names belong to their manufacturers.</p>
+  </div>
+</section>
+
+<section class="builds" id="builds" aria-labelledby="builds-title">
+  <div class="wide">
+    <h2 id="builds-title">Start from a build we already like</h2>
+    <p>Each one opens in the configurator, so you can still change any part.</p>
+  </div>
+  <div class="trio" id="trio"></div>
+</section>
+
+<section class="process wide" id="process" aria-labelledby="process-title">
+  <div>
+    <h2 id="process-title">Seven working days from order to dispatch</h2>
+    <p>We send photos of your finished PC before it leaves the workshop.</p>
+  </div>
+  <div class="plan">
+    <div class="days" aria-hidden="true"><span>Day 1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div>
+    <ol>
+      <li style="--from:1;--to:3"><div class="bar"></div><h3>Parts picked and checked</h3><p>Days 1 to 2. We collect every part and check it against your order.</p></li>
+      <li style="--from:3;--to:5"><div class="bar"></div><h3>Assembled and cabled</h3><p>Days 3 to 4. One builder does your PC from start to finish.</p></li>
+      <li class="hot" style="--from:5;--to:7"><div class="bar"></div><h3>Tested under full load</h3><p>Days 5 to 6. A 24-hour run on processor, graphics and memory, with temperatures logged.</p></li>
+      <li style="--from:7;--to:8"><div class="bar"></div><h3>Packed and sent</h3><p>Day 7. Internal foam holds the graphics card in place on the road.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="included" aria-labelledby="inc-title">
+  <div class="wide">
+    <h2 id="inc-title">What comes with every PC</h2>
+    <dl>
+      <div><dt>3 years</dt><dd>Warranty on parts and labour, handled by us and not by each manufacturer.</dd></div>
+      <div><dt>14 days</dt><dd>To change your mind after delivery and send it back.</dd></div>
+      <div><dt>Every spare</dt><dd>Leftover cables, screws and manuals go in the box, so you can upgrade later.</dd></div>
+      <div><dt>Test report</dt><dd>Your own temperature and stability results from the 24-hour run.</dd></div>
+    </dl>
+    <p class="small">Sample terms: replace these with your shop's own.</p>
+  </div>
+</section>
+
+<section class="faq wide" id="questions" aria-labelledby="faq-title">
+  <h2 id="faq-title">Before you order</h2>
+  <div>
+    <details open><summary>I don't know much about parts. Where do I start?</summary><p>Pick the ready-made build closest to your budget and leave it as it is. If you want to change one thing for games, make it the graphics card. For video or 3D work, look at the processor and memory first.</p></details>
+    <details><summary>Can I upgrade it myself later?</summary><p>Yes. We use standard-size parts and nothing is glued or locked. Opening the case doesn't affect your warranty, though damage caused during an upgrade isn't covered.</p></details>
+    <details><summary>Does it arrive ready to use?</summary><p>If you choose Windows, it arrives installed, updated and without extra software. If you choose no operating system, the drive is empty.</p></details>
+    <details><summary>Why did the configurator change one of my parts?</summary><p>Some parts depend on each other. An Intel processor needs a different motherboard from an AMD one, and a bigger graphics card can need a stronger power supply. A message tells you what changed.</p></details>
+  </div>
+</section>
+
+<section class="last">
+  <h2>Your build is saved in this browser</h2>
+  <a class="btn" href="#configurator">Continue your build</a>
+</section>
+</main>
+
+<footer>
+  <div class="wide">
+    <a class="brand" href="#top">Kastwerk</a>
+    <nav aria-label="Footer">
+      <a href="#configurator">Configurator</a>
+      <a href="#builds">Ready-made builds</a>
+      <a href="#process">How we build</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <p>Kastwerk is a placeholder name. Product names belong to their manufacturers.</p>
+  </div>
+</footer>
+
+<div class="dock" id="dock" hidden>
+  <div><b id="dock-total"></b><span>incl. VAT</span></div>
+  <button class="btn" id="dock-add" type="button">Add to cart</button>
+</div>
+
+<dialog id="cart" aria-labelledby="cart-title">
+  <div class="cart-head"><h2 id="cart-title">Your cart</h2><button class="text-btn" id="close-cart" type="button">Close</button></div>
+  <div id="cart-items"></div>
+  <div class="cart-foot" id="cart-foot">
+    <div><span>Total incl. VAT</span><b id="cart-total"></b></div>
+    <button class="btn" id="checkout" type="button">Go to checkout</button>
+    <p id="checkout-note" role="status"></p>
+  </div>
+</dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
